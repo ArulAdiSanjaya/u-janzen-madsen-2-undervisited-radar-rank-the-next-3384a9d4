@@ -5,18 +5,20 @@ Reads one snapshot of Roblox game records from /input/<id>.in and writes a
 ranked shortlist of at most 10 eligible game ids (visits < 25,000) to
 /output/<id>.out, likeliest first to pass 100,000 visits within 30 days.
 
-Method: a log-linear model fitted on the 12 public practice snapshots
-predicts each game's log 30-day future visits from its growth history.
-The breakout probability is P(future >= 100,000 - visits) under the
-model's residual spread. Games are ranked by that probability; the list
-length adapts to the week's platform drift, and a strongly negative
-platform drift (a week where nothing breaks out) yields an empty list.
+How it works: a log-linear model, fitted in-session on the 12 public
+practice snapshots, predicts each game's log 30-day future visits from its
+growth history. The breakout probability is P(future >= 100,000 - visits)
+under the model's residual spread. Games are ranked by that probability;
+the list length adapts to the week's platform drift, and a strongly
+negative platform drift (a week where nothing breaks out) yields an
+empty list.
 
-Signals that matter, in order of what the practice data showed:
-  * smooth, sustained exponential growth (log-linear slope over the days
-    since release, high R^2 of the fit, most days up) -- a single-day
-    spike or a launch-day jump that goes flat afterwards does not break out;
-  * the recent daily level (last 3 days / last day) versus the visits
+What the practice data showed, in order of importance:
+  * smooth, sustained exponential growth -- a log-linear slope over the
+    days since release, a high R^2 for that fit, and most days rising.
+    A single-day spike, or a launch-day jump that goes flat afterwards,
+    does not break out;
+  * the recent daily level (last day / last 3 days) against the visits
     still needed to reach 100,000;
   * staying power: favorites share and average session length;
   * platform drift measured on the established (>= 25,000 visits) games,
@@ -31,17 +33,17 @@ import math
 import os
 import sys
 
-# --- Fitted model (log 30-day future visits) -------------------------------
-# Least-squares fit on the 12 public practice snapshots (2,325 eligible
-# games). Features are standardised with MU/SD; BETA holds the standardised
-# coefficients plus the intercept as the last element. SIGMA is the residual
-# standard deviation of log(future visits + 1).
+# --- Fitted model: log(30-day future visits + 1) ---------------------------
+# Least-squares fit, re-derived in this session on the 12 public practice
+# snapshots (2,325 eligible games). Features are standardised with MU/SD;
+# BETA holds the standardised coefficients, intercept last. SIGMA is the
+# residual standard deviation of log(future visits + 1).
 BETA = [
     0.733098, 0.217345, -0.177871, 0.114815, 0.118486, -0.127033,
     0.099487, -0.088959, -0.463012, 0.061725, -0.331909, -0.138116,
     0.074456, 0.08807, 0.519185, -0.047426, 0.14812, -0.471187,
-    -0.09965, -0.054835, 0.345521, 0.254458, -0.004296, -1.754048,
-    -0.098586, 0.318903, 0.181748, 0.146941, 1.714783, 8.00947,
+    -0.09965, -0.054835, 0.345521, 0.254458, -0.004296, -1.754046,
+    -0.098586, 0.318903, 0.181748, 0.146941, 1.714781, 8.00947,
 ]
 MU = [
     4.712229, 0.015986, 0.104101, 0.052467, 1.387996, 3.572775,
@@ -57,11 +59,11 @@ SD = [
     0.177126, 0.296894, 25.211887, 0.061077, 0.044247, 1.899095,
     0.083377, 1.003894, 0.35074, 2.00449, 1.901543,
 ]
-SIGMA = 0.6077572293029584
+SIGMA = 0.611717
 
-# --- Policy (tuned by leave-one-snapshot-out on the 12 practice weeks) ---
-P_MIN = 0.12        # only list games with breakout probability >= this
-GATE_SLOPE = -0.008  # platform slope below this -> empty list (no-breakout week)
+# --- Policy (tuned by leave-one-snapshot-out on the 12 practice weeks) -----
+P_MIN = 0.12          # only list games with breakout probability >= this
+GATE_SLOPE = -0.008   # platform slope below this -> empty list (no-breakout week)
 # max list length by platform slope: viral weeks list 10, normal 4, quiet 3
 K_BANDS = ((0.018, 10), (0.005, 4), (0.0, 3))
 
@@ -70,7 +72,7 @@ BREAKOUT_AT = 100000
 
 
 def log_slope(values):
-    """Slope of log(v+1) against day index (least squares)."""
+    """Least-squares slope of log(v + 1) against the day index."""
     n = len(values)
     if n < 2:
         return 0.0
@@ -85,7 +87,7 @@ def log_slope(values):
 
 
 def active_segment(game):
-    """Daily visits since release, with leading zeros (pre-release) dropped."""
+    """Daily visits since release, leading zeros (pre-release) dropped."""
     daily = game.get("daily_visits") or []
     days = game.get("days_since_release") or 1
     if days < 1:
