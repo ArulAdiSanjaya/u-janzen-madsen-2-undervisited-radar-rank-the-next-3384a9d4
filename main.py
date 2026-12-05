@@ -5,13 +5,13 @@ Reads one snapshot of Roblox game records from /input/<id>.in and writes a
 ranked shortlist of at most 10 eligible game ids (visits < 25,000) to
 /output/<id>.out, likeliest first to pass 100,000 visits within 30 days.
 
-How it works: a log-linear model, fitted in-session on the 12 public
-practice snapshots, predicts each game's log 30-day future visits from its
-growth history. The breakout probability is P(future >= 100,000 - visits)
-under the model's residual spread. Games are ranked by that probability;
-the list length adapts to the week's platform drift, and a strongly
-negative platform drift (a week where nothing breaks out) yields an
-empty list.
+Approach: a log-linear regression, fitted fresh in this session on the 12
+public practice snapshots, predicts each game's log 30-day future visits
+from its growth history. The breakout probability is
+P(future >= 100,000 - visits) under the fitted residual spread, and games
+are ranked by that probability. The list length adapts to the week's
+platform drift, and a strongly negative platform drift (a week where
+nothing breaks out) yields an empty list.
 
 What the practice data showed, in order of importance:
   * smooth, sustained exponential growth -- a log-linear slope over the
@@ -35,15 +35,17 @@ import sys
 
 # --- Fitted model: log(30-day future visits + 1) ---------------------------
 # Least-squares fit, re-derived in this session on the 12 public practice
-# snapshots (2,325 eligible games). Features are standardised with MU/SD;
-# BETA holds the standardised coefficients, intercept last. SIGMA is the
-# residual standard deviation of log(future visits + 1).
+# snapshots (2,325 eligible games; future visits = end-of-30-days total
+# minus snapshot total). Features are standardised with MU/SD; BETA holds
+# the standardised coefficients, intercept last. SIGMA is the residual
+# standard deviation of log(future visits + 1), with the unbiased
+# n - d denominator.
 BETA = [
     0.733098, 0.217345, -0.177871, 0.114815, 0.118486, -0.127033,
     0.099487, -0.088959, -0.463012, 0.061725, -0.331909, -0.138116,
     0.074456, 0.08807, 0.519185, -0.047426, 0.14812, -0.471187,
-    -0.09965, -0.054835, 0.345521, 0.254458, -0.004296, -1.754046,
-    -0.098586, 0.318903, 0.181748, 0.146941, 1.714781, 8.00947,
+    -0.09965, -0.054835, 0.345521, 0.254458, -0.004296, -1.754048,
+    -0.098586, 0.318903, 0.181748, 0.146941, 1.714783, 8.00947,
 ]
 MU = [
     4.712229, 0.015986, 0.104101, 0.052467, 1.387996, 3.572775,
@@ -61,7 +63,7 @@ SD = [
 ]
 SIGMA = 0.611717
 
-# --- Policy (tuned by leave-one-snapshot-out on the 12 practice weeks) -----
+# --- Policy (checked by leave-one-snapshot-out on the 12 practice weeks) ---
 P_MIN = 0.12          # only list games with breakout probability >= this
 GATE_SLOPE = -0.008   # platform slope below this -> empty list (no-breakout week)
 # max list length by platform slope: viral weeks list 10, normal 4, quiet 3
