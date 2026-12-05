@@ -8,14 +8,14 @@ An offline forecaster for the [make.fun bounty](https://make.fun/bounty/u-janzen
 
 ## Method
 
-A log-linear regression fitted on the 12 public practice snapshots predicts each game's log 30-day future visits (end-of-30-days total minus the snapshot total) from its growth history. Games are ranked by P(future visits ≥ 100,000 − current visits) under the model's residual spread (σ ≈ 0.61). The signals the practice data showed matter most:
+A log-linear regression fitted on the 12 public practice snapshots predicts each game's log 30-day future visits (end-of-30-days total minus the snapshot total) from its growth history. Games are ranked by P(future visits ≥ 100,000 − current visits) under the model's residual spread — calibrated leave-one-snapshot-out (σ ≈ 0.62: each practice week predicted by a model fitted on the other 11), so the probabilities are honest about unseen weeks rather than optimistic in-sample. The signals the practice data showed matter most:
 
 - **Smooth, sustained exponential growth** — the log-linear slope over the days since release, the R² of that fit, and the share of up days. A single-day spike, or a launch-day jump that goes flat afterwards, does not break out.
 - **Recent level vs. the gap** — the last day's and last 3 days' daily visits against the visits still needed to reach 100,000.
 - **Staying power** — favorites share and average session length.
 - **Platform drift** — the trend of the established (≥ 25,000 visits) games' daily visits separates viral weeks from quiet ones and from weeks where nothing breaks out; a strongly negative drift yields an empty list.
 
-List length adapts to the week: up to 10 picks in a viral week, 4 in a normal week, 3 in a quiet week, and only games with breakout probability ≥ 0.12 are listed. The policy was checked leave-one-snapshot-out on the 12 practice weeks (80 / 96 points, same as in-sample).
+List length adapts to the week: up to 10 picks in a viral week, 4 in a normal week, 3 in a quiet week, and only games with breakout probability ≥ 0.12 are listed. The policy was checked leave-one-snapshot-out on the 12 practice weeks (80 / 96 points, same as in-sample). Each game id appears at most once in the list — a repeated pick is a failing answer, so a duplicate id is kept only at its best rank.
 
 ## Practice results
 

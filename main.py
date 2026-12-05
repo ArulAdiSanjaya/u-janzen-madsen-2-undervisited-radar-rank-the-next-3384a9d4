@@ -8,8 +8,10 @@ ranked shortlist of at most 10 eligible game ids (visits < 25,000) to
 Approach: a log-linear regression, fitted fresh in this session on the 12
 public practice snapshots, predicts each game's log 30-day future visits
 from its growth history. The breakout probability is
-P(future >= 100,000 - visits) under the fitted residual spread, and games
-are ranked by that probability. The list length adapts to the week's
+P(future >= 100,000 - visits) under the residual spread, where the spread
+is calibrated leave-one-snapshot-out (each practice week predicted by a
+model fitted on the other 11) instead of in-sample, so the probabilities
+are honest about unseen weeks. Games are ranked by that probability. The list length adapts to the week's
 platform drift, and a strongly negative platform drift (a week where
 nothing breaks out) yields an empty list.
 
@@ -38,8 +40,13 @@ import sys
 # snapshots (2,325 eligible games; future visits = end-of-30-days total
 # minus snapshot total). Features are standardised with MU/SD; BETA holds
 # the standardised coefficients, intercept last. SIGMA is the residual
-# standard deviation of log(future visits + 1), with the unbiased
-# n - d denominator.
+# spread of log(future visits + 1), calibrated leave-one-snapshot-out:
+# each of the 12 practice snapshots was predicted by a model fitted on
+# the other 11, and SIGMA is the pooled spread of those 2,325
+# out-of-sample residuals (0.619474). The in-sample spread (0.611717,
+# unbiased n - d denominator) is optimistic because the same games were
+# fitted, so the breakout probabilities use the honest out-of-sample
+# value instead.
 BETA = [
     0.733098, 0.217345, -0.177871, 0.114815, 0.118486, -0.127033,
     0.099487, -0.088959, -0.463012, 0.061725, -0.331909, -0.138116,
@@ -61,7 +68,7 @@ SD = [
     0.177126, 0.296894, 25.211887, 0.061077, 0.044247, 1.899095,
     0.083377, 1.003894, 0.35074, 2.00449, 1.901543,
 ]
-SIGMA = 0.611717
+SIGMA = 0.619474
 
 # --- Policy (checked by leave-one-snapshot-out on the 12 practice weeks) ---
 P_MIN = 0.12          # only list games with breakout probability >= this
@@ -251,7 +258,19 @@ def rank(snapshot):
         if pslope >= thr:
             k = kk
             break
-    return [gid for _, gid in scored[:k]]
+    # one entry per game id: a repeated pick is a failing answer, so if a
+    # snapshot ever listed the same id twice, keep only its best rank and
+    # fill the list from the next distinct games
+    seen = set()
+    picks = []
+    for _, gid in scored:
+        if gid in seen:
+            continue
+        seen.add(gid)
+        picks.append(gid)
+        if len(picks) == k:
+            break
+    return picks
 
 
 def find_paths():
